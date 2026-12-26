@@ -1,126 +1,75 @@
+// Package command provides nl, which numbers lines.
 package command
 
 import (
+	"bytes"
 	"fmt"
+	"slices"
 
 	gloo "github.com/gloo-foo/framework"
 	"github.com/gloo-foo/framework/patterns"
 )
 
-// Default values for the optional numbering flags, applied when the caller
-// supplies no override.
 const (
-	defaultSep       = "\t"
-	defaultStart     = 1
-	defaultIncrement = 1
-	defaultWidth     = 6
+	// ErrBody is the error of a run whose NlBody is not one of the constants.
+	ErrBody gloo.Error = "nl: unknown body"
+	// ErrFormat is the error of a run whose NlFormat is not one of the constants.
+	ErrFormat gloo.Error = "nl: unknown format"
+	// ErrWidth is the error of a run whose NlWidth is below 1.
+	ErrWidth gloo.Error = "nl: the width is not positive"
 )
 
-// lineNumber is a value on the line-number axis: the running counter that the
-// -v start seeds and the -i increment advances.
-type lineNumber int
-
-// numberWidth is the character width of the rendered line-number field (-w).
-type numberWidth int
-
-// settings is the fully-resolved configuration for one Nl run: every optional
-// flag has been collapsed to a concrete value.
-type settings struct {
-	sep       string
-	body      NlBody
-	format    NlFormat
-	start     lineNumber
-	increment lineNumber
-	width     numberWidth
-}
-
-// resolve collapses the raw, partially-defaulted flags into concrete settings,
-// applying each GNU nl default where the caller gave no value.
-func resolve(f flags) settings {
-	return settings{
-		body:      orZero(f.body, NlBodyAll),
-		sep:       string(orZero(f.sep, defaultSep)),
-		start:     lineNumber(orDefault(f.start, defaultStart)),
-		increment: lineNumber(orDefault(f.increment, defaultIncrement)),
-		width:     numberWidth(orDefault(f.width, defaultWidth)),
-		format:    orZero(f.format, NlFormatRN),
-	}
-}
-
-// orZero returns v when set, else the fallback. The type's zero value marks
-// "not set" for flags whose zero is never a meaningful choice.
-func orZero[T comparable](v, fallback T) T {
-	var zero T
-	if v == zero {
-		return fallback
-	}
-	return v
-}
-
-// orDefault dereferences v when set, else returns the fallback. The numeric
-// flags mark "not set" with a nil pointer so an explicit zero stays a legal
-// value.
-func orDefault[T any](v *T, fallback T) T {
-	if v == nil {
-		return fallback
-	}
-	return *v
-}
-
-// Nl numbers lines from stdin.
+// Nl puts a number before the lines of its input, as GNU nl does.
 //
-// Flags:
-//   - NlBodyAll, NlBodyNonEmpty, NlBodyNone (-b): which lines to number (default: all)
-//   - NlSep(s) (-s): separator between number and line (default: "\t")
-//   - NlStart(n) (-v): starting line number (default: 1)
-//   - NlIncrement(n) (-i): line number increment (default: 1)
-//   - NlWidth(n) (-w): field width for line numbers (default: 6)
-//   - NlFormat(f) / NlFormatLN / NlFormatRN / NlFormatRZ (-n): number format (default: rn)
-func Nl(opts ...any) gloo.Command[[]byte, []byte] {
-	s := resolve(fold(opts))
+//   - N1: By default, each line that is not empty gets a number. NlBodyAll
+//     numbers each line, and NlBodyNone numbers no line.
+//   - N2: A numbered line is the number, the separator and the line. NlWidth,
+//     NlFormat and NlSep set the form.
+//   - N3: A line without a number starts with as many spaces as the number and
+//     the separator use.
+//   - N4: The first number is NlStart, and each next one adds NlIncrement.
+//   - N5: An unknown body, an unknown format or a width below 1 fails with
+//     ErrBody, ErrFormat or ErrWidth.
+//
+// Section delimiters, such as a line "\:\:\:", have no special meaning.
+func Nl(options ...Option) gloo.Command[[]byte, []byte] {
+	s := gloo.Configure(Settings{
+		body: NlBodyNonEmpty, separator: "\t", format: NlFormatRN, start: 1, increment: 1, width: 6,
+	}, options...)
+	hasNumber, isBody := bodies()[s.body]
+	format, isFormat := formats()[s.format]
+	switch {
+	case !isBody:
+		return patterns.Fail[[]byte](ErrBody.With(nil, "body", s.body))
+	case !isFormat:
+		return patterns.Fail[[]byte](ErrFormat.With(nil, "format", s.format))
+	case s.width < 1:
+		return patterns.Fail[[]byte](ErrWidth.With(nil, "width", int(s.width)))
+	}
+	blank := bytes.Repeat([]byte{' '}, int(s.width)+len(s.separator))
 	return patterns.StatefulMap(func() func([]byte) ([]byte, error) {
-		// Pre-subtract so the first increment lands exactly on start.
-		n := s.start - s.increment
+		next := int(s.start)
 		return func(line []byte) ([]byte, error) {
-			out, next := s.number(n, line)
-			n = next
-			return out, nil
+			if !hasNumber(line) {
+				return slices.Concat(blank, line), nil
+			}
+			number := fmt.Appendf(nil, format, int(s.width), next)
+			next += int(s.increment)
+			return append(append(number, s.separator...), line...), nil
 		}
 	})
 }
 
-// number renders one line against the running counter n, returning the
-// rendered line and the counter to carry to the next line (advanced only when
-// the line was numbered). Blank lines under body "t" pass through untouched.
-func (s settings) number(n lineNumber, line []byte) ([]byte, lineNumber) {
-	if s.body == NlBodyNone {
-		return s.compose(blank(s.width), line), n
+// bodies returns the lines that each body numbers.
+func bodies() map[NlBody]func([]byte) bool {
+	return map[NlBody]func([]byte) bool{
+		NlBodyAll:      func([]byte) bool { return true },
+		NlBodyNonEmpty: func(line []byte) bool { return len(line) > 0 },
+		NlBodyNone:     func([]byte) bool { return false },
 	}
-	if s.body == NlBodyNonEmpty && len(line) == 0 {
-		return line, n
-	}
-	n += s.increment
-	return s.compose(formatNumber(n, s.width, s.format), line), n
 }
 
-// compose joins a rendered number field and the line with the separator.
-func (s settings) compose(field string, line []byte) []byte {
-	return fmt.Appendf(nil, "%s%s%s", field, s.sep, string(line))
-}
-
-// blank renders a width-wide run of spaces, used for unnumbered lines (body "n").
-func blank(width numberWidth) string {
-	return fmt.Sprintf("%*s", int(width), "")
-}
-
-// formatNumber formats a line number according to the given format and width.
-func formatNumber(n lineNumber, width numberWidth, format NlFormat) string {
-	switch format {
-	case NlFormatLN:
-		return fmt.Sprintf("%-*d", int(width), int(n))
-	case NlFormatRZ:
-		return fmt.Sprintf("%0*d", int(width), int(n))
-	default: // NlFormatRN
-		return fmt.Sprintf("%*d", int(width), int(n))
-	}
+// formats returns the printf form of each format, for a width and a number.
+func formats() map[NlFormat]string {
+	return map[NlFormat]string{NlFormatLN: "%-*d", NlFormatRN: "%*d", NlFormatRZ: "%0*d"}
 }

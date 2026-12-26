@@ -10,8 +10,11 @@ import (
 	command "github.com/gloo-foo/cmd-nl"
 )
 
+// Option is one setting of [Nl].
+type Option = command.Option
+
 // Nl numbers lines from stdin; see the command package for the flag set.
-func Nl(opts ...any) gloo.Command[[]byte, []byte] { return command.Nl(opts...) }
+func Nl(options ...Option) gloo.Command[[]byte, []byte] { return command.Nl(options...) }
 
 // -b flag: which lines to number.
 const (

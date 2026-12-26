@@ -18,9 +18,9 @@ import (
 
 const bodyInput = "alpha\n\nbeta\n"
 
-func runLines(t *testing.T, input string, opts ...any) []string {
+func runLines(t *testing.T, input string, options ...nl.Option) []string {
 	t.Helper()
-	lines, err := testable.TestLines(nl.Nl(opts...), run.Input(input))
+	lines, err := testable.TestLines(nl.Nl(options...), run.Input(input))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,10 +34,10 @@ func assertLines(t *testing.T, got, want []string) {
 	}
 }
 
-func TestAlias_NlDefaultNumbersEveryLine(t *testing.T) {
-	// Nl with no flags numbers every line, width 6, tab separator.
+func TestAlias_NlDefaultSkipsEmptyLines(t *testing.T) {
+	// Nl with no flags numbers each line with text, width 6, tab separator.
 	assertLines(t, runLines(t, bodyInput),
-		[]string{"     1\talpha", "     2\t", "     3\tbeta"})
+		[]string{"     1\talpha", "       ", "     2\tbeta"})
 }
 
 func TestAlias_BodyAllNumbersBlankLines(t *testing.T) {
@@ -47,15 +47,15 @@ func TestAlias_BodyAllNumbersBlankLines(t *testing.T) {
 }
 
 func TestAlias_BodyNonEmptySkipsBlankLines(t *testing.T) {
-	// -b t numbers only non-empty lines; the blank line passes through.
+	// -b t numbers only non-empty lines; the blank line gets spaces.
 	assertLines(t, runLines(t, bodyInput, nl.BodyNonEmpty),
-		[]string{"     1\talpha", "", "     2\tbeta"})
+		[]string{"     1\talpha", "       ", "     2\tbeta"})
 }
 
 func TestAlias_BodyNoneNumbersNothing(t *testing.T) {
-	// -b n numbers no lines: every line gets a blank width-6 field.
+	// -b n numbers no lines: every line starts with spaces.
 	assertLines(t, runLines(t, "alpha\nbeta\n", nl.BodyNone),
-		[]string{"      \talpha", "      \tbeta"})
+		[]string{"       alpha", "       beta"})
 }
 
 func TestAlias_SepReplacesTheSeparator(t *testing.T) {

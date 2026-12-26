@@ -1,224 +1,60 @@
 package command_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/gloo-foo/testable"
-	"github.com/gloo-foo/testable/assertion"
 	"github.com/gloo-foo/testable/run"
 
 	command "github.com/gloo-foo/cmd-nl"
 )
 
-func TestNl_Basic(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(), "hello\nworld\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"     1\thello",
-		"     2\tworld",
-	})
-}
-
-func TestNl_MultipleLines(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(), "a\nb\nc\nd\ne\n")
-	assertion.NoError(t, err)
-	assertion.Count(t, lines, 5)
-	assertion.Contains(t, lines, "     1\ta")
-	assertion.Contains(t, lines, "     5\te")
-}
-
-func TestNl_BodyNonEmpty(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlBodyNonEmpty), "a\n\nb\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"     1\ta",
-		"",
-		"     2\tb",
-	})
-}
-
-func TestNl_BodyNone(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlBodyNone), "a\nb\n")
-	assertion.NoError(t, err)
-	assertion.Count(t, lines, 2)
-	assertion.NotContains(t, lines, "1")
-}
-
-func TestNl_CustomSeparator(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlSep(": ")), "x\ny\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"     1: x",
-		"     2: y",
-	})
-}
-
-func TestNl_UnknownOptionsIgnored(t *testing.T) {
-	// nl takes no positional arguments: values of any non-flag type are
-	// ignored and the GNU defaults still apply.
-	lines, err := testable.TestLines(command.Nl("ignored", 42, nil), "hello\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"     1\thello",
-	})
-}
-
-func TestNl_EmptyInput(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(), "")
-	assertion.NoError(t, err)
-	assertion.Empty(t, lines)
-}
-
-func TestNl_BodyNonEmpty_AllEmpty(t *testing.T) {
-	output, err := testable.Test(command.Nl(command.NlBodyNonEmpty), "\n\n\n")
-	assertion.NoError(t, err)
-	assertion.True(t, output == "\n\n\n", "expected three empty lines")
-}
-
-func TestNl_BodyNonEmpty_Mixed(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlBodyNonEmpty), "\nfirst\n\nsecond\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"",
-		"     1\tfirst",
-		"",
-		"     2\tsecond",
-	})
-}
-
-func TestNl_StartFlag(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlStart(10)), "a\nb\nc\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"    10\ta",
-		"    11\tb",
-		"    12\tc",
-	})
-}
-
-func TestNl_IncrementFlag(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlIncrement(5)), "a\nb\nc\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"     1\ta",
-		"     6\tb",
-		"    11\tc",
-	})
-}
-
-func TestNl_WidthFlag(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlWidth(3)), "a\nb\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"  1\ta",
-		"  2\tb",
-	})
-}
-
-func TestNl_WidthWide(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlWidth(10)), "x\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"         1\tx",
-	})
-}
-
-func TestNl_FormatLN(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlFormat("ln")), "a\nb\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"1     \ta",
-		"2     \tb",
-	})
-}
-
-func TestNl_FormatRN(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlFormat("rn")), "a\nb\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"     1\ta",
-		"     2\tb",
-	})
-}
-
-func TestNl_FormatRZ(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlFormat("rz")), "a\nb\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"000001\ta",
-		"000002\tb",
-	})
-}
-
-func TestNl_StartAndIncrement(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlStart(100), command.NlIncrement(10)), "a\nb\nc\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"   100\ta",
-		"   110\tb",
-		"   120\tc",
-	})
-}
-
-func TestNl_FormatRZWithWidth(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlFormat("rz"), command.NlWidth(4)), "a\nb\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"0001\ta",
-		"0002\tb",
-	})
-}
-
-func TestNl_BodyNoneWithWidth(t *testing.T) {
-	lines, err := testable.TestLines(command.Nl(command.NlBodyNone, command.NlWidth(3)), "a\nb\n")
-	assertion.NoError(t, err)
-	assertion.Lines(t, lines, []string{
-		"   \ta",
-		"   \tb",
-	})
-}
-
-func TestNl_TableDriven(t *testing.T) {
-	tests := []struct {
-		name     string
-		opts     []any
-		input    run.Input
-		expected []string
+func TestNl(t *testing.T) {
+	for _, tt := range []struct {
+		wantErr error
+		name    string
+		input   run.Input
+		want    string
+		options []command.Option
 	}{
-		{
-			name:  "single line",
-			input: "only\n",
-			expected: []string{
-				"     1\tonly",
-			},
-		},
-		{
-			name:  "body all with empties",
-			opts:  []any{command.NlBodyAll},
-			input: "a\n\nb\n",
-			expected: []string{
-				"     1\ta",
-				"     2\t",
-				"     3\tb",
-			},
-		},
-		{
-			name:  "custom sep with body non-empty",
-			opts:  []any{command.NlBodyNonEmpty, command.NlSep(" | ")},
-			input: "x\n\ny\n",
-			expected: []string{
-				"     1 | x",
-				"",
-				"     2 | y",
-			},
-		},
-	}
-
-	for _, tt := range tests {
+		{name: "N1 lines with text", input: "a\n\n b\n", want: "     1\ta\n       \n     2\t b\n"},
+		{name: "N1 a line of spaces", input: " \n", want: "     1\t \n"},
+		{name: "N1 each line", options: []command.Option{command.NlBodyAll}, input: "a\n\n b\n", want: "     1\ta\n     2\t\n     3\t b\n"},
+		{name: "N1 no line", options: []command.Option{command.NlBodyNone}, input: "a\n\n b\n", want: "       a\n       \n        b\n"},
+		{name: "N1 the default body", options: []command.Option{command.NlBodyAll, command.NlBodyNonEmpty}, input: "a\n\n b\n", want: "     1\ta\n       \n     2\t b\n"},
+		{name: "N2 the width", options: []command.Option{command.NlWidth(3)}, input: "a\n\n b\n", want: "  1\ta\n    \n  2\t b\n"},
+		{name: "N2 a number over the width", options: []command.Option{command.NlWidth(1), command.NlStart(100)}, input: "a\n\n b\n", want: "100\ta\n  \n101\t b\n"},
+		{name: "N2 at the left", options: []command.Option{command.NlFormatLN}, input: "a\n\n b\n", want: "1     \ta\n       \n2     \t b\n"},
+		{name: "N2 with zeros", options: []command.Option{command.NlFormatRZ}, input: "a\n\n b\n", want: "000001\ta\n       \n000002\t b\n"},
+		{name: "N2 a negative number with zeros", options: []command.Option{command.NlFormatRZ, command.NlStart(-5)}, input: "a\n\n b\n", want: "-00005\ta\n       \n-00004\t b\n"},
+		{name: "N2 at the right", options: []command.Option{command.NlFormatRZ, command.NlFormatRN}, input: "a\n\n b\n", want: "     1\ta\n       \n     2\t b\n"},
+		{name: "N2 the separator", options: []command.Option{command.NlSep(": ")}, input: "a\n\n b\n", want: "     1: a\n        \n     2:  b\n"},
+		{name: "N2 an empty separator", options: []command.Option{command.NlSep("")}, input: "a\n\n b\n", want: "     1a\n      \n     2 b\n"},
+		{name: "N4 the start", options: []command.Option{command.NlStart(0)}, input: "a\n\n b\n", want: "     0\ta\n       \n     1\t b\n"},
+		{name: "N4 the increment", options: []command.Option{command.NlIncrement(5)}, input: "a\n\n b\n", want: "     1\ta\n       \n     6\t b\n"},
+		{name: "N4 an increment of zero", options: []command.Option{command.NlIncrement(0)}, input: "a\n\n b\n", want: "     1\ta\n       \n     1\t b\n"},
+		{name: "N4 a negative increment", options: []command.Option{command.NlStart(1), command.NlIncrement(-2)}, input: "a\n\n b\n", want: "     1\ta\n       \n    -1\t b\n"},
+		{name: "N5 an unknown body", options: []command.Option{command.NlBody("x")}, input: "a\n\n b\n", wantErr: command.ErrBody},
+		{name: "N5 an empty body", options: []command.Option{command.NlBody("")}, input: "a\n\n b\n", wantErr: command.ErrBody},
+		{name: "N5 an unknown format", options: []command.Option{command.NlFormat("x")}, input: "a\n\n b\n", wantErr: command.ErrFormat},
+		{name: "N5 a width of zero", options: []command.Option{command.NlWidth(0)}, input: "a\n\n b\n", wantErr: command.ErrWidth},
+		{name: "no input", input: ""},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			lines, err := testable.TestLines(command.Nl(tt.opts...), tt.input)
-			assertion.NoError(t, err)
-			assertion.Lines(t, lines, tt.expected)
+			got, err := testable.Test(command.Nl(tt.options...), tt.input)
+			if !errors.Is(err, tt.wantErr) || got != tt.want {
+				t.Errorf("got %q, %v, want %q, %v", got, err, tt.want, tt.wantErr)
+			}
 		})
+	}
+}
+
+func TestNlStartsAgainForEachRun(t *testing.T) {
+	numbered := command.Nl()
+	for range 2 {
+		if got, err := testable.Test(numbered, "a\n"); err != nil || got != "     1\ta\n" {
+			t.Errorf("got %q, %v", got, err)
+		}
 	}
 }

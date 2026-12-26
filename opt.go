@@ -1,78 +1,71 @@
 package command
 
-// NlBody selects which lines are numbered.
-// Maps to the -b flag: "a" (all, default), "t" (non-empty only), "n" (none).
+import gloo "github.com/gloo-foo/framework"
+
+// Option is one setting of [Nl]. The options are [NlBody], [NlSep], [NlStart],
+// [NlIncrement], [NlWidth] and [NlFormat].
+type Option = gloo.Option[Settings]
+
+// NlBody selects the lines that get a number (-b).
 type NlBody string
 
 const (
-	NlBodyAll      NlBody = "a"
+	// NlBodyAll numbers each line.
+	NlBodyAll NlBody = "a"
+	// NlBodyNonEmpty is the default: number each line that is not empty.
 	NlBodyNonEmpty NlBody = "t"
-	NlBodyNone     NlBody = "n"
+	// NlBodyNone numbers no line.
+	NlBodyNone NlBody = "n"
 )
 
-// NlSep sets the separator between the line number and the line text.
-// Maps to the -s flag. Default is "\t".
+// NlSep is the text between the number and the line (-s). Default: a tab.
 type NlSep string
 
-// NlStart sets the starting line number (-v flag, default 1).
+// NlStart is the first number (-v). Default: 1.
 type NlStart int
 
-// NlIncrement sets the line-number increment (-i flag, default 1).
+// NlIncrement is the difference between two numbers (-i). Default: 1.
 type NlIncrement int
 
-// NlWidth sets the field width for line numbers (-w flag, default 6).
+// NlWidth is the width of the number (-w). Default: 6.
 type NlWidth int
 
-// NlFormat sets the line-number format (-n flag).
-// Valid values: "ln" (left justified), "rn" (right justified, default), "rz" (right justified zero-padded).
+// NlFormat selects how a number fills its width (-n).
 type NlFormat string
 
 const (
+	// NlFormatLN puts the number at the left.
 	NlFormatLN NlFormat = "ln"
+	// NlFormatRN is the default: put the number at the right.
 	NlFormatRN NlFormat = "rn"
+	// NlFormatRZ puts the number at the right, after zeros.
 	NlFormatRZ NlFormat = "rz"
 )
 
-// flags is the raw, partially-defaulted option set folded from an Nl call's
-// option values. The numeric fields are pointers so an explicit zero remains
-// distinguishable from "not set".
-type flags struct {
-	start     *int
-	increment *int
-	width     *int
+// Settings is what the options of one [Nl] call select.
+type Settings struct {
 	body      NlBody
-	sep       NlSep
+	separator NlSep
 	format    NlFormat
+	start     NlStart
+	increment NlIncrement
+	width     NlWidth
 }
 
-// with folds one option value into the flag set. Values of any other type are
-// ignored: nl takes no positional arguments.
-func (f flags) with(o any) flags {
-	switch v := o.(type) {
-	case NlBody:
-		f.body = v
-	case NlSep:
-		f.sep = v
-	case NlStart:
-		n := int(v)
-		f.start = &n
-	case NlIncrement:
-		n := int(v)
-		f.increment = &n
-	case NlWidth:
-		n := int(v)
-		f.width = &n
-	case NlFormat:
-		f.format = v
-	}
-	return f
-}
+// Configure selects the lines that get a number.
+func (v NlBody) Configure(s Settings) Settings { s.body = v; return s }
 
-// fold collapses the Nl option values into the raw flag set.
-func fold(opts []any) flags {
-	var f flags
-	for _, o := range opts {
-		f = f.with(o)
-	}
-	return f
-}
+// Configure sets the text between the number and the line.
+func (v NlSep) Configure(s Settings) Settings { s.separator = v; return s }
+
+// Configure sets the first number.
+func (v NlStart) Configure(s Settings) Settings { s.start = v; return s }
+
+// Configure sets the difference between two numbers.
+func (v NlIncrement) Configure(s Settings) Settings { s.increment = v; return s }
+
+// Configure sets the width of the number.
+func (v NlWidth) Configure(s Settings) Settings { s.width = v; return s }
+
+// Configure selects how a number fills its width.
+func (v NlFormat) Configure(s Settings) Settings { s.format = v; return s }
